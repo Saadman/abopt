@@ -1,0 +1,17 @@
+# Runtime dependencies.
+#
+# torch is pinned below 2.15 because 2.15.0 on macOS 14 aborts the process
+# inside the MPS backend during a transformer forward pass (an Objective-C
+# exception that no Python handler can catch). ABOPT_DEVICE=cpu is the escape
+# hatch if you are stuck on a newer build.
+torch>=2.8.0,<2.15.0
+transformers>=4.40.0,<6.0.0
+numpy>=1.24
+pandas>=2.0
+scikit-learn>=1.3
+pyyaml>=6.0
+
+# Optional. ANARCI gives HMM-based Kabat/Chothia/IMGT numbering and is
+# preferred when present; abopt falls back to framework-anchor annotation so
+# that the pipeline runs without a conda-only dependency.
+# anarci

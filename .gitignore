@@ -1,0 +1,9 @@
+.venv/
+.cache/
+__pycache__/
+*.pyc
+runs/
+data/abbind/*.pdb
+data/abbind_features.csv
+docs/VALIDATION.txt
+docs/VALIDATION.json

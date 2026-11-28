@@ -1,0 +1,7 @@
+{
+  "name": "trastuzumab",
+  "antigen": "HER2 / ERBB2 extracellular domain IV",
+  "vh": "EVQLVESGGGLVQPGGSLRLSCAASGFNIKDTYIHWVRQAPGKGLEWVARIYPTNGYTRYADSVKGRFTISADTSKNTAYLQMNSLRAEDTAVYYCSRWGGDGFYAMDYWGQGTLVTVSS",
+  "vl": "DIQMTQSPSSLSASVGDRVTITCRASQDVNTAVAWYQQKPGKAPKLLIYSASFLYSGVPSRFSGSRSGTDFTLTISSLQPEDFATYYCQQHYTTPPTFGQGTKVEIK",
+  "notes": "Humanised IgG1 against HER2. Structure of the Fab-HER2 complex is PDB 1N8Z, which is also one of the 32 complexes in the AB-Bind benchmark - so the same molecule carries both a public structure and 38 public SPR measurements. Used here as the scaffold so that every predicted number can be checked against a real experiment."
+}

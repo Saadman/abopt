@@ -1,0 +1,55 @@
+# abopt configuration.
+#
+# Every value that changes a result lives here rather than in code, so that a
+# run is described by (commit, config) and nothing else. The campaign writes a
+# copy of the resolved config into its run manifest.
+
+scaffold:
+  antibody: data/antibodies/trastuzumab.json
+  structure: data/abbind/1N8Z.pdb
+  antigen_chains: [C]
+
+language_model:
+  # 650M in wildtype-marginal mode outperformed 150M in masked-marginal mode
+  # on ProteinGym (rho 0.431 vs 0.399), so compute is better spent on model
+  # size than on scoring protocol. Masked is used for the single scaffold scan
+  # where the cost is trivial; wildtype for the 28-complex dataset build.
+  model: 650M
+  scaffold_mode: masked
+  dataset_mode: wildtype
+  cache_dir: .cache
+
+training_data:
+  csv: data/abbind/AB-Bind_experimental_data.csv
+  structures: data/abbind
+  features_out: data/abbind_features.csv
+  singles_only: true          # multi-mutants need an epistasis term we cannot fit yet
+  censor_value: 8.0           # ddG entries at this value mean "binding abolished"
+
+surrogate:
+  kind: rf                    # rf | gbr | ridge
+  seed: 0
+  cv_scheme: group            # group | logo. Never report `random`.
+  n_splits: 5
+  holdout_group: 1N8Z         # the scaffold's own complex, excluded from training
+
+library:
+  max_dist_to_antigen: 8.0    # second-shell residues included deliberately
+  include_doubles: true
+  doubles_from_top_n: 24
+  max_pairs: 400
+  min_separation: 2
+  forbid_substitutions_to: [C, P, M, W]
+  min_plm_llr_per_mutation: -6.0
+
+gates:
+  max_pred_ddg: -0.1
+  max_liability_burden_ratio: 1.15
+  forbid_new_cdr_liabilities: true
+  min_plm_llr: -8.0
+  max_mutations: 2
+  pi_range: [6.0, 9.0]
+
+output:
+  shortlist_size: 24
+  run_dir: runs/latest

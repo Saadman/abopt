@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # The unit tests deliberately avoid torch: annotation, numbering,
+      # liabilities, Pareto sorting and the metrics are all pure Python, and
+      # they are where the correctness-critical logic lives. Keeping them
+      # torch-free means CI runs in under a minute and actually gets used.
+      - name: Install test dependencies
+        run: pip install numpy pandas scikit-learn pyyaml pytest
+
+      - name: Run tests
+        run: pytest -q
