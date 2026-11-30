@@ -5,12 +5,7 @@ antibody and a target structure, propose a ranked and diverse set of designs
 that improve binding without creating developability problems, and emit a
 plate to measure.
 
-Built to be honest about what it can and cannot do. Read
-[docs/VALIDATION.md](docs/VALIDATION.md) before trusting any number it
-produces — the headline finding is that a protein language model does **not**
-predict antibody binding affinity, measured rather than asserted.
-
-Everything here uses public data. Nothing in this repository derives from
+Everything uses public data. Nothing in this repository derives from
 proprietary or client work.
 
 **→ [docs/RUNNING.md](docs/RUNNING.md) is the practical guide: install, every
@@ -149,6 +144,7 @@ second run costs nothing and a changed sequence can never pick up a stale matrix
 
 Full walkthrough with real output for every command, and a troubleshooting
 table: **[docs/RUNNING.md](docs/RUNNING.md)**.
+What the numbers are worth: **[docs/VALIDATION.md](docs/VALIDATION.md)**.
 Data provenance and citations: **[docs/DATA.md](docs/DATA.md)**.
 
 ---
