@@ -13,12 +13,24 @@ jobs:
         with:
           python-version: "3.13"
 
-      # The unit tests deliberately avoid torch: annotation, numbering,
+      # Install the package itself rather than a hand-listed dependency set,
+      # so CI exercises the same path a reviewer follows and notices if the
+      # core install breaks.
+      #
+      # The core deliberately excludes torch: annotation, numbering,
       # liabilities, Pareto sorting and the metrics are all pure Python, and
-      # they are where the correctness-critical logic lives. Keeping them
+      # that is where the correctness-critical logic lives. Keeping the tests
       # torch-free means CI runs in under a minute and actually gets used.
-      - name: Install test dependencies
-        run: pip install numpy pandas scikit-learn pyyaml pytest
+      - name: Install
+        run: pip install -e . pytest
 
       - name: Run tests
         run: pytest -q
+
+      # The CLI has to come up and the config has to parse. Cheap, and it
+      # catches the class of break that unit tests miss entirely.
+      - name: Smoke test the CLI
+        run: |
+          abopt --help
+          abopt design --help
+          abopt scan
