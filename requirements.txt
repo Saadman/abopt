@@ -1,15 +1,28 @@
-# Runtime dependencies.
+# Everything, for a full install:  pip install -r requirements.txt
 #
-# torch is pinned below 2.15 because 2.15.0 on macOS 14 aborts the process
-# inside the MPS backend during a transformer forward pass (an Objective-C
-# exception that no Python handler can catch). ABOPT_DEVICE=cpu is the escape
-# hatch if you are stuck on a newer build.
-torch>=2.8.0,<2.15.0
-transformers>=4.40.0,<6.0.0
+# The core is numpy/pandas/scikit-learn/pyyaml. torch and transformers are
+# only needed for the language-model scan (S1) and the feature build, which
+# is why they are an optional extra in pyproject.toml rather than a hard
+# dependency -- `pytest` and `abopt scan` both run without them, and pinning
+# torch has repeatedly broken installs on Python versions newer than the one
+# the pin was written for.
+#
+# Core only:  pip install -e .
+# With PLM:   pip install -e ".[plm]"
+
 numpy>=1.24
 pandas>=2.0
 scikit-learn>=1.3
 pyyaml>=6.0
+
+torch>=2.8.0
+transformers>=4.40.0,<6.0.0
+
+# Note for macOS 14: torch 2.15.0 aborts the process inside the MPS backend
+# during a transformer forward pass -- an Objective-C exception no Python
+# handler can catch. ABOPT_DEVICE=cpu avoids it. This used to be an upper
+# pin on torch, which stopped working once 2.15.0 became the only build
+# available for current Python; forcing CPU is the fix that keeps working.
 
 # Optional. ANARCI gives HMM-based Kabat/Chothia/IMGT numbering and is
 # preferred when present; abopt falls back to framework-anchor annotation so

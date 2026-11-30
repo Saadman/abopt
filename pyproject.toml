@@ -7,16 +7,30 @@ name = "abopt"
 version = "0.1.0"
 description = "Reproducible antibody lead-optimisation pipeline"
 requires-python = ">=3.10"
-dynamic = ["dependencies"]
+
+# Core: everything except the language model. `pytest` and `abopt scan` run
+# on this alone, which keeps CI fast and keeps a torch install failure from
+# blocking the parts of the pipeline that do not need it.
+dependencies = [
+  "numpy>=1.24",
+  "pandas>=2.0",
+  "scikit-learn>=1.3",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Needed for `abopt scan --plm` and `abopt build`. No upper pin on torch:
+# see the note in requirements.txt.
+plm = [
+  "torch>=2.8.0",
+  "transformers>=4.40.0,<6.0.0",
+]
 
 [project.scripts]
 abopt = "abopt.cli:main"
 
 [tool.setuptools]
 packages = ["abopt"]
-
-[tool.setuptools.dynamic]
-dependencies = {file = ["requirements.txt"]}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
