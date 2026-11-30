@@ -228,6 +228,22 @@ encoding folding tolerance rather than binding.
 
 - **595 rows, 28 complexes.** Small. Treat every number as having wide error
   bars; the per-complex spread in Q4 is the honest picture of that.
+- **The measurements themselves disagree.** Three mutations appear in AB-Bind
+  twice, with two different measured values:
+
+  | complex | mutation | the two values |
+  |---|---|---|
+  | 1DVF | `A:Y49A` | +1.64 / +1.75 |
+  | 1N8Z | `H:Y100aF` | **−0.05 / +0.82** |
+  | 1N8Z | `L:H91F` | **−0.43 / +0.03** |
+
+  Up to **0.87 kcal/mol** apart. Two of the three are in 1N8Z, the trastuzumab
+  complex used as the case study, and both straddle zero — so the binary
+  "improver" label those rows carry is itself ambiguous, and they sit on both
+  sides of the line the enrichment metric is counting. This is the floor any
+  predictor works against: a model cannot be more consistent than the
+  measurements it is scored on. It is also a reminder that the right unit of
+  belief here is the *set*, not the individual number.
 - **27 labels are censored** at 8.0 kcal/mol, meaning "binding abolished".
   They are not measurements of exactly 8.0, which is why rank-based metrics
   are used throughout and RMSE is reported only as a magnitude check.

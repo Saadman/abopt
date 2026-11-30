@@ -123,6 +123,43 @@ def run(
     report.record("n_groups", int(len(set(groups))))
     report.record("base_rate_improvers", base_rate)
 
+    # Replicate disagreement, i.e. the noise floor. A handful of mutations
+    # appear twice in AB-Bind with two different measured values, which is the
+    # only direct read available here on how well ANY model could possibly do.
+    # Worth printing before the model numbers so they are read against it.
+    dup_mask = table.duplicated(["group", "label"], keep=False)
+    if dup_mask.any():
+        dups = table[dup_mask]
+        spreads = dups.groupby(["group", "label"])["ddg"].agg(["min", "max", "count"])
+        spreads["spread"] = spreads["max"] - spreads["min"]
+        report.say()
+        report.say(
+            f"    Replicate disagreement: {spreads.shape[0]} mutations are measured\n"
+            f"    twice, and the two values differ by up to "
+            f"{spreads['spread'].max():.2f} kcal/mol."
+        )
+        for (group, label), row in spreads.iterrows():
+            flips = "" if (row["min"] < 0) == (row["max"] < 0) else "   <- crosses 0"
+            report.say(
+                f"      {group:<10s} {label:<12s} "
+                f"{row['min']:+.2f} / {row['max']:+.2f}{flips}"
+            )
+        report.record(
+            "replicate_disagreement",
+            {
+                f"{g}:{l}": {"min": float(r["min"]), "max": float(r["max"])}
+                for (g, l), r in spreads.iterrows()
+            },
+        )
+        report.say(
+            "\n"
+            "    Two of these are in 1N8Z, the trastuzumab complex used as the\n"
+            "    case study. Both straddle zero, so the binary improver label\n"
+            "    those rows carry is itself ambiguous. Treat this as the floor\n"
+            "    any predictor is working against: a model cannot be more\n"
+            "    consistent than the measurements it is scored on."
+        )
+
     # ---------------------------------------------------------------- Q1 --
     report.say()
     report.say("-" * 78)

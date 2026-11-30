@@ -124,11 +124,12 @@ The library funnel, for one scaffold:
 ## Quick start
 
 ```bash
-make setup            # venv + dependencies
+make setup            # venv + core deps + pytest  (no torch)
 make data             # fetch AB-Bind (public)
-make test             # 55 unit tests, no torch needed, ~0.4 s
+make test             # 55 unit tests, no torch needed, ~1.5 s
 abopt scan            # 0.1 s — the molecule and its liabilities
-make features         # build the training table  (~10 min, cached after)
+make setup-plm        # add torch + transformers
+make features         # build the training table  (~90 s once weights cached)
 make validate         # the validation report     → docs/VALIDATION.txt
 make design           # run a campaign            → runs/latest/
 ```
@@ -239,7 +240,12 @@ site that warrants an assay, not a verdict about the molecule.
 - Fixed seeds throughout; the surrogate stores its feature-name contract and
   refuses to predict against a mismatched vector.
 - `abopt validate` reproduces the committed `docs/VALIDATION.txt`
-  byte-for-byte in about 100 seconds.
+  byte-for-byte in about 100 seconds, on the same feature table.
+- Rebuilding the feature table on a different torch version shifts the
+  language-model scores by ~4e-5 — float non-determinism across builds, not a
+  logic change. Row count, complex count and every reported conclusion are
+  unaffected. This is why the manifest records the table's hash: the honest
+  claim is "same inputs, same outputs", not "bit-identical on any machine".
 - 55 unit tests, torch-free so CI actually runs. They encode real bugs found
   during development: a case-sensitive insertion-code lookup that silently
   dropped every CDR-H3 insertion, a label that read as Kabat `H:P53` when it

@@ -3,6 +3,18 @@ abopt validation report
 ==============================================================================
 595 single mutations, 28 complexes, 107 improvers (18.0% base rate), 27 censored at 8.0 kcal/mol
 
+    Replicate disagreement: 3 mutations are measured
+    twice, and the two values differ by up to 0.87 kcal/mol.
+      1DVF       A:Y49A       +1.64 / +1.75
+      1N8Z       H:Y100aF     -0.05 / +0.82   <- crosses 0
+      1N8Z       L:H91F       -0.43 / +0.03   <- crosses 0
+
+    Two of these are in 1N8Z, the trastuzumab complex used as the
+    case study. Both straddle zero, so the binary improver label
+    those rows carry is itself ambiguous. Treat this as the floor
+    any predictor is working against: a model cannot be more
+    consistent than the measurements it is scored on.
+
 ------------------------------------------------------------------------------
 Q1  Does the language model predict binding affinity?
 ------------------------------------------------------------------------------

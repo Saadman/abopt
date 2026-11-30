@@ -16,7 +16,8 @@ Needs Python 3.10+. 3.13 is what it is developed and CI-tested on.
 ```bash
 git clone https://github.com/Saadman/abopt.git
 cd abopt
-make setup                 # creates .venv, installs requirements + pytest
+make setup                 # .venv + core deps + pytest (no torch)
+make setup-plm             # adds torch + transformers, for the PLM scan
 source .venv/bin/activate
 ```
 
@@ -24,15 +25,18 @@ Or without make:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt pytest
-pip install -e .           # puts the `abopt` command on PATH
+pip install -e . pytest    # core only; puts `abopt` on PATH
+pip install -e ".[plm]"    # adds torch + transformers when you need S1
 ```
+
+torch is an optional extra on purpose. `pytest` and `abopt scan` do not need
+it, and pinning it has broken installs on Python versions newer than the pin.
 
 Confirm it installed:
 
 ```bash
 abopt --help
-pytest -q                  # 55 tests, ~0.4 s, no torch required
+pytest -q                  # 55 tests, ~1.5 s, no torch required
 ```
 
 The test suite deliberately avoids torch, so this works before you have
@@ -281,7 +285,7 @@ runs/round1/
 own SPR measurements in round 2.
 
 ```bash
-abopt build                # ~10 min first time, cached after
+abopt build                # ~90 s with weights cached; +2.5 GB download first time
 ```
 
 For each of 1,101 AB-Bind rows: parse the mutation label, resolve it onto the
@@ -321,7 +325,7 @@ make data
 pytest -q                                     # 55 tests
 abopt scan                                    # 0.1 s — the molecule
 cat docs/VALIDATION.md                        # what the model is worth
-make features                                 # ~10 min, needs torch
+make setup-plm && make features               # adds torch, builds the table
 abopt design --run-dir runs/round1            # ~30 s — the plate
 column -s, -t runs/round1/shortlist.csv
 ```
