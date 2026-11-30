@@ -13,6 +13,9 @@ predict antibody binding affinity, measured rather than asserted.
 Everything here uses public data. Nothing in this repository derives from
 proprietary or client work.
 
+**→ [docs/RUNNING.md](docs/RUNNING.md) is the practical guide: install, every
+command, what each one prints, and where it sits in the DBTL cycle.**
+
 ---
 
 ## What problem this solves
@@ -27,13 +30,43 @@ and about 650,000 doubles. You can make and measure a few hundred. The job of
 the pipeline is to choose which few hundred, and to be clear-eyed about how
 much better than random that choice actually is.
 
-Current answer, under honest validation: about **2× enrichment** in hit rate
-over picking at random. Real and useful; a very long way from predicting
-affinity.
+Current answer, under honest validation: **2.8× enrichment** in hit rate over
+picking at random — 50% precision in the top 30 against an 18% base rate.
+Real and useful; a very long way from predicting affinity.
 
 ---
 
-## Pipeline
+## Where it sits in design–build–test–learn
+
+The pipeline's output is not a molecule. It is an experiment.
+
+```
+   DESIGN                        BUILD          TEST            LEARN
+   ─────────────────────────     ──────────     ──────────      ──────────────────
+   abopt scan     S0 CDRs        order genes    SPR vs the      abopt build
+                  S1 PLM scan    express as     antigen, with   add the new rows
+                  S2 geometry    IgG or Fab     a same-day      to the table
+                                                parent control
+   abopt design   S3 surrogate                                  abopt validate
+                  S4 library                                    re-measure what
+                  S5 gates                                      the model is worth
+                  S6 Pareto
+                  S7 the plate ──────────────────────────────────────┐
+                        ▲                                            │
+                        └──────────── round 2 re-enters at S3 ◄──────┘
+```
+
+Round 2 re-enters at **S3**, not S0: new measurements land in the training
+table, the surrogate retrains with your target as its own cross-validation
+group, and the library is re-scored. The scaffold annotation, the
+language-model scan and the interface geometry have not changed, so they are
+not recomputed.
+
+That loop is the product. A single pass through it is just a shortlist.
+
+---
+
+## Pipeline internals
 
 ```
                    ┌────────────────────────────────────────────┐
@@ -73,18 +106,18 @@ affinity.
                    ┌────────────────▼───────────────────────────┐
                    │  OUTPUTS  runs/<name>/                     │
                    │  • shortlist.csv   ranked designs          │
-                   │  • manifest.json   commit, config, timings │
+                   │  • manifest.json   commit, config, hashes  │
                    │  • surrogate.pkl   model + its CV score    │
                    └────────────────────────────────────────────┘
-                                    │
-                        ┌───────────▼───────────┐
-                        │  express • assay      │  ← the point of all of it
-                        │  feed back into S3    │
-                        └───────────────────────┘
 ```
 
-The output is **not a molecule, it is an experiment**. Measurements come back,
-the surrogate is retrained, the next round is better. That loop is the product.
+The library funnel, for one scaffold:
+
+```
+ ~230 positions → 60 in CDRs → 38 within 8 Å of antigen → ×19 = 722
+   → 574 after forbidding C/P/M/W → 546 after the ESM-2 LLR floor
+   → +205 doubles = 751 candidates
+```
 
 ---
 
@@ -93,10 +126,11 @@ the surrogate is retrained, the next round is better. That loop is the product.
 ```bash
 make setup            # venv + dependencies
 make data             # fetch AB-Bind (public)
-make features         # build the training table   (~10 min, cached after)
-make validate         # the validation report      → docs/VALIDATION.txt
-make design           # run a campaign             → runs/latest/
-make test             # 47 unit tests, no torch needed
+make test             # 55 unit tests, no torch needed, ~0.4 s
+abopt scan            # 0.1 s — the molecule and its liabilities
+make features         # build the training table  (~10 min, cached after)
+make validate         # the validation report     → docs/VALIDATION.txt
+make design           # run a campaign            → runs/latest/
 ```
 
 Or directly:
@@ -112,13 +146,17 @@ abopt design --shortlist 24           # propose a plate
 scan is cached to `.cache/` keyed by a hash of (sequence, model, mode), so a
 second run costs nothing and a changed sequence can never pick up a stale matrix.
 
+Full walkthrough with real output for every command, and a troubleshooting
+table: **[docs/RUNNING.md](docs/RUNNING.md)**.
+Data provenance and citations: **[docs/DATA.md](docs/DATA.md)**.
+
 ---
 
 ## Worked example: trastuzumab / HER2
 
 The scaffold is trastuzumab, chosen because it is unusually well documented —
 and specifically because **the same molecule carries both a public structure
-and 38 published SPR measurements**, so predictions can be checked rather than
+and published SPR measurements**, so predictions can be checked rather than
 admired. The complex is PDB 1N8Z, which is also one of AB-Bind's 32 complexes.
 
 `abopt scan` recovers all six published Kabat CDRs exactly, and flags
@@ -159,10 +197,12 @@ site that warrants an assay, not a verdict about the molecule.
 
 ## Honest limitations
 
-1. **The surrogate does not beat counting interface contacts.** Within-complex
-   Spearman 0.360 for the trained model against 0.364 for a single geometric
-   descriptor with no parameters — and the model has twice the variance. The
-   bottleneck is data, not architecture.
+1. **The surrogate does not beat counting interface contacts on rank.**
+   Within-complex Spearman 0.360 for the trained model against 0.364 for a
+   single geometric descriptor with no parameters — and the model has twice
+   the variance. It *does* beat it substantially on the metric that matches
+   the decision (set selection: 2.8× enrichment vs 0.6×), but the bottleneck
+   is data, not architecture.
 2. **Transfer to a new target is highly variable:** leave-one-complex-out
    within-complex ρ ranges from **+0.85 to −0.60**. On some targets the model
    is anti-correlated, which is worse than having no model. The mean hides
@@ -175,36 +215,49 @@ site that warrants an assay, not a verdict about the molecule.
    risk rather than a footnote.
 5. **Liabilities are motifs, not rates.** `NG` is a site where deamidation
    *can* occur; whether it does depends on structure, exposure and formulation.
+   The severity decimals are a reviewable judgement, not a measurement.
 6. **No immunogenicity model.** MHC-II binding prediction belongs here and is
    absent.
 7. **Predicted ΔΔG magnitudes in the shortlist are smaller than the model's
-   held-out RMSE (~2 kcal/mol).** The ranking is a prioritisation; the
+   held-out RMSE (~2 kcal/mol).** The shortlist is a prioritisation; the
    individual numbers should not be believed.
 
 ---
 
 ## Reproducibility
 
-- Every run writes `manifest.json`: git commit and dirty flag, resolved config,
-  Python and library versions, platform, per-stage timings, candidate counts.
-- Every parameter that changes a result lives in `config.yaml`, not in code.
+- Every run writes `manifest.json`: git commit and dirty flag, resolved
+  config, **SHA-256 of every input file**, Python and library versions,
+  platform, per-stage timings, candidate counts at each funnel step, and any
+  CLI flag that overrode the config.
+- Every parameter that changes a result lives in `config.yaml`, which supplies
+  the defaults the CLI reports in `--help`. A flag overrides it for one run
+  and the override is recorded. An unknown gate key raises rather than
+  silently reverting to a default.
 - Model artefacts are saved with the grouped-CV score that was measured for
   them, so a prediction never travels without its error bar.
 - Fixed seeds throughout; the surrogate stores its feature-name contract and
   refuses to predict against a mismatched vector.
-- 47 unit tests, torch-free so CI actually runs. They encode real bugs found
+- `abopt validate` reproduces the committed `docs/VALIDATION.txt`
+  byte-for-byte in about 100 seconds.
+- 55 unit tests, torch-free so CI actually runs. They encode real bugs found
   during development: a case-sensitive insertion-code lookup that silently
-  dropped every CDR-H3 insertion, and a label that read as Kabat `H:P53` when
-  it meant sequence position 53 (Kabat `H:P52a`).
+  dropped every CDR-H3 insertion, a label that read as Kabat `H:P53` when it
+  meant sequence position 53 (Kabat `H:P52a`), and a config file that was
+  documented, committed, and never actually read.
 
 ## Data
 
+See [docs/DATA.md](docs/DATA.md) for provenance, licensing and full citations.
+
 - **AB-Bind** — Sirin, Apgar, Bennett & Keating, *Protein Science* 25:393–409
-  (2016). doi:10.1002/pro.2829
-- **ESM-2** — Lin et al., *Science* 379:1123–1130 (2023)
+  (2016). doi:[10.1002/pro.2829](https://doi.org/10.1002/pro.2829)
+- **ESM-2** — Lin et al., *Science* 379:1123–1130 (2023).
+  doi:[10.1126/science.ade2574](https://doi.org/10.1126/science.ade2574)
 - **Masked marginals** — Meier et al., *NeurIPS* (2021)
-- **PDB 1N8Z** — Cho et al., *Nature* 421:756–760 (2003)
+- **PDB 1N8Z** — Cho et al., *Nature* 421:756–760 (2003).
+  doi:[10.1038/nature01392](https://doi.org/10.1038/nature01392)
 
 ## Licence
 
-MIT.
+MIT — see [LICENSE](LICENSE).

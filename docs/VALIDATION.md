@@ -164,8 +164,44 @@ recalibrate before the ranking is trusted.
 | top 30 | 50% | 2.78× |
 | top 50 | 46% | 2.56× |
 
-Base rate of improvers is 18%. So roughly a **2× enrichment** — a real saving
-on a plate, and nothing like a prediction of affinity.
+Base rate of improvers is 18%. So roughly a **2.8× enrichment** at the top 30
+— a real saving on a plate, and nothing like a prediction of affinity.
+
+### The same selection, against zero-parameter baselines
+
+Q3 found the model ties a contact count on rank correlation, which is the
+obvious objection to the whole pipeline. Here is the same comparison under the
+metric that matches the decision — pick 30, count the improvers. Every score
+is oriented so that lower means "predicted improver", using the sign of its
+own correlation with ΔΔG from Q1.
+
+| selector | precision@30 | enrichment |
+|---|---|---|
+| **model: random forest** | **50%** | **2.78×** |
+| baseline: min. distance to antigen | 17% | 0.93× |
+| baseline: random pick | 17% | 0.93× |
+| baseline: BLOSUM62 | 13% | 0.74× |
+| baseline: interface contact count | 10% | 0.56× |
+| baseline: ESM-2 LLR | 7% | 0.37× |
+
+**This is the one metric where the trained model clearly beats the geometric
+baseline it ties on rank correlation** — about 5× better, against a baseline
+that is worse than random. Ranking a whole list and choosing a good subset of
+it are different problems. A contact count genuinely orders mutations by how
+disruptive they are, but the *least* disruptive mutations are mostly inert
+rather than improving, so selecting on it finds nothing. The campaign only
+ever needs the subset.
+
+Which gives three separable claims, in descending order of support:
+
+| claim | status |
+|---|---|
+| **set selection** — this plate is enriched for improvers | supported, 2.78× |
+| **ordinal ranking** — variant 3 is better than variant 7 | weak, ρ = +0.16 on trastuzumab |
+| **cardinal prediction** — this variant is −1.2 kcal/mol | not supported, RMSE ~2 kcal/mol |
+
+An RMSE of 2 kcal/mol is larger than a 100-fold change in K_D, so the third
+claim is not available at any sample size this project has.
 
 ### Which features carry it
 

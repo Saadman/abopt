@@ -1,45 +1,36 @@
 """Multi-objective selection: Pareto fronts instead of a weighted sum.
 
-The problem with weighted sums
-------------------------------
-The obvious way to rank candidates on several objectives is to normalise each
-one and add them up with weights:
+The usual way to rank on several objectives is to normalise each and add them
+up with weights:
 
     score = w1 * affinity + w2 * developability + w3 * foldability
 
-This is called linear scalarisation, and it is what most pipelines do,
-including one the author built for mRNA construct optimisation (seven
-objectives, seven hand-set weights). It works, and it has three problems that
-are invisible from inside it:
+Linear scalarisation. It is simple, fast, and with calibrated weights often
+the right engineering call. Three properties make it the wrong default here:
 
-1. The weights are an undeclared scientific decision. Changing w2 from 0.3 to
-   0.4 changes which molecule gets made, and nobody writes down why it was 0.3.
-2. It returns one point. The biologist never sees that there was a candidate
-   with slightly worse affinity and far fewer liabilities, because the sum
-   already discarded it.
-3. It cannot reach concave regions of the trade-off surface at all. There are
-   genuinely optimal candidates that no choice of positive weights will ever
-   select -- a mathematical fact about scalarisation, not a tuning problem.
+1. The weights are a scientific decision that looks like a config detail.
+   Moving w2 from 0.3 to 0.4 changes which molecule gets made, so the
+   reasoning for 0.3 has to live somewhere a reviewer will find it.
+2. It returns one point. The biologist never learns there was a candidate
+   with slightly worse affinity and far fewer liabilities; the sum already
+   threw it away.
+3. It cannot reach concave regions of the trade-off surface at all. Some
+   genuinely optimal candidates are unreachable by *any* positive weights.
+   That is a fact about scalarisation, not a tuning problem.
 
-What a Pareto front gives instead
----------------------------------
-Candidate A *dominates* candidate B if A is at least as good as B on every
-objective and strictly better on at least one. If A dominates B then B can be
-discarded without any value judgement at all -- there is no preference under
-which B is the right choice.
+Instead: A dominates B if A is at least as good on every objective and
+strictly better on one. If A dominates B, B can be dropped with no value
+judgement -- there is no preference under which B is the right choice. What
+nothing dominates is the Pareto front, and it is the complete set of real
+trade-offs, derived without weights. Handing the front to the team makes the
+choice between "tightest binder" and "cleanest molecule" an explicit
+programme decision by people who know the risk tolerance, instead of an
+implicit one made by a number in a config file.
 
-The candidates that nothing dominates form the Pareto front. It is the
-complete set of real trade-offs, derived without weights. You hand the front
-to the team, and the choice between "tightest binder" and "cleanest molecule"
-becomes an explicit programme decision made by people who know the programme's
-risk tolerance, rather than an implicit one made by a number in a config file.
-
-Non-dominated sorting also gives a useful fallback: when the front is larger
-than the number of molecules you can make, rank *within* the front by crowding
-distance to pick a spread of distinct trade-offs rather than ten near-identical
-designs. That is the selection step of NSGA-II, used here without the
-evolutionary machinery around it, because our candidate set is small enough to
-enumerate.
+When the front is bigger than the plate, rank within it by crowding distance
+to get a spread of distinct trade-offs rather than ten near-identical designs.
+That is NSGA-II's selection step without the evolutionary machinery, which we
+do not need because the candidate set is small enough to enumerate.
 """
 
 from __future__ import annotations

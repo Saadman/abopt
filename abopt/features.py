@@ -1,38 +1,30 @@
-"""Turn one mutation into a feature vector.
+"""One mutation -> one feature vector.
 
-Design principle
-----------------
-Every feature here is something a structural biologist would actually name if
-you asked them why a mutation might hurt binding. That is a deliberate choice
-over throwing a large learned embedding at the problem:
+26 features, all of them something a structural biologist would name if you
+asked why a mutation might hurt binding. Chosen over a learned embedding for
+three reasons: ~1,100 labels will not support a high-dimensional
+representation; a prediction has to be explainable to whoever decides whether
+to make the molecule ("removes 60 A^2 of buried contact" beats "dimension 412
+was high"); and when it fails you can see which feature misled it.
 
-- With ~1,100 labelled measurements, a high-dimensional representation will
-  memorise rather than generalise. The data does not support it.
-- Interpretable features let you explain a prediction to the biologist who has
-  to decide whether to make the molecule. "Predicted to lose 2 kcal/mol
-  because it removes 60 A^2 of buried interface contact" is actionable;
-  "dimension 412 was high" is not.
-- When the model fails, you can see which feature misled it.
+Groups:
 
-Feature groups, and what each is for
-------------------------------------
-1. Substitution chemistry: how different is the new residue from the old one,
-   in the properties that matter at a protein interface -- size, charge,
-   hydrophobicity, flexibility, aromaticity.
-2. Evolutionary plausibility: the language-model LLR and per-residue
-   sensitivity from `plm.py`. Included despite the negative result in
-   `evaluate.py`, because they do carry folding-stability signal even where
-   they carry no affinity signal, and the model is free to downweight them.
-3. Interface geometry: from `structure.py`. Expected to dominate, because
-   binding is a contact phenomenon.
-4. Identity flags: to-alanine, to-glycine, to-proline. These carry specific
-   structural meanings that the property deltas miss -- alanine deletes a side
-   chain without adding anything, glycine adds backbone flexibility, proline
-   removes a backbone hydrogen bond donor and constrains the local geometry.
+1. Substitution chemistry -- size, charge, hydrophobicity, flexibility,
+   aromaticity deltas.
+2. Evolutionary plausibility -- LLR and per-residue sensitivity from plm.py.
+   Kept despite the negative affinity result in evaluate.py: they carry
+   folding-stability signal, and the model can downweight them.
+3. Interface geometry from structure.py. Expected to dominate; binding is a
+   contact phenomenon.
+4. Identity flags -- to-Ala, to-Gly, to-Pro. Property deltas miss what these
+   specifically mean: Ala deletes a side chain, Gly adds backbone freedom,
+   Pro constrains local geometry and drops an H-bond donor.
 
-BLOSUM62 is included as a compact summary of "how often does evolution swap
-these two residues", which is a different and more data-driven statement than
-any single physical property.
+BLOSUM62 is in there as a compact "how often does evolution swap these two",
+which is a different statement from any single physical property.
+
+FEATURE_NAMES order is the model's input contract. Appending is safe;
+reordering silently invalidates every saved surrogate.
 """
 
 from __future__ import annotations

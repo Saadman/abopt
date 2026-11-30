@@ -1,35 +1,22 @@
-"""Locate the CDR loops inside an antibody variable domain.
+"""Locate the six CDR loops inside a variable domain.
 
-Why this module exists at all
------------------------------
-Everything downstream -- which positions we are allowed to mutate, which
-liabilities actually matter, which residues we score with a protein language
-model -- depends on knowing where the six binding loops are. Get this wrong by
-one residue and every table in the pipeline is quietly, plausibly wrong.
+Everything downstream depends on this: which positions are designable, which
+liabilities matter, which residues get scored. One residue of drift here and
+every table in the pipeline is quietly wrong in a plausible-looking way.
 
-An antibody's binding surface is six short loops, three on the heavy chain
-(H1, H2, H3) and three on the light chain (L1, L2, L3). They are called
-Complementarity Determining Regions: "complementarity" because their shape is
-complementary to the antigen's. Between them sit four framework regions, which
-are structurally conserved -- they hold the loops in place and barely vary
-between antibodies. That conservation is what makes this module possible: we
-find the loops by locating the *framework* landmarks around them.
+The loops are found by locating the framework regions *around* them. Framework
+is structurally conserved and barely varies between antibodies, which is what
+makes anchor matching work at all.
 
-Numbering schemes
------------------
-There is no single agreed definition of where a CDR starts and stops. Kabat
-draws the boundaries from sequence variability, Chothia from structural
-superposition, IMGT from germline gene alignment. They disagree, most visibly
-at H1. We implement Kabat because the public mutational datasets we train on
-(AB-Bind, SKEMPI) are annotated in Kabat/PDB numbering, and a mismatch between
-the numbering in your labels and the numbering in your features is one of the
-easier ways to silently poison a model.
+Boundaries are Kabat. Chothia (structural superposition) and IMGT (germline
+alignment) disagree with it, most visibly at H1; Kabat is used because the
+public datasets we train on are annotated that way, and a numbering mismatch
+between labels and features poisons a model silently.
 
-If ANARCI is installed we defer to it, because a maintained HMM alignment
-beats hand-written anchors on unusual sequences. The anchor-based fallback
-below exists so the pipeline runs in a bare environment, which matters for
-reproducibility: a demo that needs a conda-only dependency is a demo that
-stops working.
+ANARCI is used when installed, since a maintained HMM beats hand-written
+anchors on unusual sequences. The fallback below keeps the pipeline runnable
+without a conda-only dependency; it recovers trastuzumab's six CDRs exactly,
+which is a check, not a guarantee. Citations in docs/DATA.md.
 """
 
 from __future__ import annotations

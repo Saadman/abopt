@@ -28,7 +28,9 @@ class Mutation:
     We store the wildtype residue explicitly even though it is recoverable
     from the parent sequence. It makes the object self-describing in logs, and
     it lets us assert on application that we are mutating what we think we
-    are -- the same defensive check that caught frame errors in pycocra.
+    are. That assertion is cheap and it catches the whole class of off-by-one
+    frame errors that are otherwise invisible: a mutation applied one residue
+    out still produces a valid-looking sequence.
     """
 
     chain: str  # "H" or "L"

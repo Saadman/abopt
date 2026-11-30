@@ -1,59 +1,45 @@
-"""Protein-language-model scoring of every possible substitution.
+"""Score every possible substitution with a protein language model.
 
-What a protein language model is
---------------------------------
-ESM-2 is a transformer trained on ~65 million protein sequences with a single
-objective: hide one residue and predict it from the rest. No structures, no
-labels, no function annotations. Purely "what amino acid belongs here, given
-the surrounding sequence".
-
-That turns out to be a useful thing to have learned. To predict the hidden
-residue well, the model has to internalise which positions are constrained --
-buried hydrophobic cores, catalytic residues, disulfide partners, binding
+ESM-2 was trained on ~65M protein sequences with one objective: hide a residue
+and predict it from the rest. No structures, no labels, no function
+annotations. To do that well it has to internalise which positions are
+constrained -- buried cores, catalytic residues, disulfide partners, binding
 interfaces -- because those are the positions where the answer is predictable.
-Evolution did the experiment; the model is reading the result off the data.
+Evolution ran the experiment; the model reads the result off the data.
 
-What we compute
----------------
-For each position i and each amino acid a:
+For each position i and amino acid a:
 
     LLR(i, a) = log P(a | context) - log P(wildtype_i | context)
 
-The Log-Likelihood Ratio. It is negative when the model thinks the mutation is
-worse than wildtype, near zero when it is indifferent, positive when the model
-actually prefers the mutation. Stacking these gives an L x 20 matrix, and that
-matrix is the single most useful artefact in the early stage of a campaign:
-it is a complete, zero-shot, no-experiment-required opinion on every point
-mutation in the molecule.
+Negative when the model prefers wildtype, ~0 when indifferent, positive when
+it prefers the mutant. Stacked over the sequence that is an L x 20 matrix, and
+it is the most useful thing you can have early in a campaign: a complete
+zero-shot opinion on every point mutation, for the cost of one forward pass
+per position.
 
-Averaging the 19 non-wildtype columns at a position gives a per-residue
-*sensitivity* score -- how badly the model expects this position to tolerate
-change at all. Conserved, load-bearing positions score very negative.
+Averaging the 19 non-wildtype columns gives a per-residue *sensitivity*: how
+badly the model expects the position to tolerate change at all. Conserved,
+load-bearing positions score very negative.
 
-The honest caveat, which matters enormously for antibodies
-----------------------------------------------------------
-ESM-2's signal comes from evolutionary conservation. Antibody CDRs, and
-CDR-H3 above all, are not products of ordinary evolution -- they are generated
-somatically by V(D)J recombination and junctional diversity, freshly in every
-individual. There is no deep conserved family history for the model to read.
+The caveat, which matters enormously for antibodies. ESM-2's signal is
+evolutionary conservation. CDRs -- CDR-H3 above all -- are not products of
+ordinary evolution; they are generated somatically by V(D)J recombination and
+junctional diversity, freshly in every individual. There is no deep conserved
+family history there to read. So a low LLR inside CDR-H3 may mean "this breaks
+the molecule" or merely "this looks unusual to a model trained on
+conventionally evolved proteins", and the number cannot tell you which.
 
-So a low LLR inside CDR-H3 is weak evidence at best. It may mean "this
-substitution breaks the molecule", or it may only mean "this sequence looks
-unusual to a model trained mostly on conventionally evolved proteins". Those
-are very different claims and the number does not distinguish them.
+Practical consequence, measured in evaluate.py rather than asserted: use this
+as a foldability and framework-integrity prior and as a filter on
+biophysically implausible substitutions. Do not use it to rank affinity --
+that needs supervision on binding data, which is surrogate.py.
 
-The practical consequence, which `evaluate.py` measures on real data rather
-than asserting: use the PLM as a *foldability and framework-integrity* prior,
-and to filter out substitutions that look biophysically implausible. Do not
-use it as an affinity predictor. Affinity needs a supervised model trained on
-binding measurements, which is what `surrogate.py` builds.
-
-This module is adapted from the scoring core of DeepMutate-3D
-(github.com/.../ProtScan-3D), which validated the same computation against
-ProteinGym (217 deep mutational scanning assays, 696,311 variants, mean
-Spearman 0.425) and ClinVar (38,901 variants, AUROC 0.881). The windowing,
-masked-marginal batching and wildtype-zeroing logic are carried over
-unchanged, because they were already benchmarked.
+Adapted from the scoring core of DeepMutate-3D
+(https://github.com/Saadman/DeepMutate-3D), which validated the same
+computation on ProteinGym (217 DMS assays, 696,311 variants, mean Spearman
+0.425) and ClinVar (38,901 variants, AUROC 0.881). The windowing,
+masked-marginal batching and wildtype-zeroing are carried over unchanged
+because they were already benchmarked.
 """
 
 from __future__ import annotations

@@ -1,39 +1,21 @@
-"""Generate and score candidate designs for the scaffold antibody.
+"""Propose and score the candidate library (S3/S4).
 
-Where this sits in the campaign
--------------------------------
-Stages 0-2 established what we are working with: the scaffold, its loops, its
-liabilities, an interface geometry, and a trained ddG surrogate. This module
-is Stage 3 -- propose a library of variants and rank them.
+Two things a naive version gets wrong.
 
-Two things a naive version gets wrong
--------------------------------------
-First, enumerating everything. Six CDRs in trastuzumab are 60 positions, so
-there are 60 * 19 = 1,140 single mutants and about 650,000 doubles. The
-doubles are already past what you would synthesise, and triples are past what
-you can score. So the candidate set has to be *constructed*, not enumerated:
-single mutants everywhere, and doubles only between positions that each look
-promising on their own.
+Enumeration. Trastuzumab's six CDRs are 60 positions: 1,140 singles and
+~650,000 doubles. The doubles are already past what anyone would synthesise.
+So the library is constructed, not enumerated -- singles across the interface
+positions, doubles only between positions that each score well alone.
 
-Second, treating all positions as equal. A position buried in the framework,
-or one far from the interface, is not worth a slot in the library. We use
-interface proximity to focus the search, which is the same logic a structural
-biologist applies by eye when they look at the complex.
+Treating positions as equal. A framework position, or one 20 A from the
+antigen, is not worth a well. Interface proximity focuses the search, which
+is what a structural biologist does by eye.
 
-What "promising" means here, and the honest caveat
---------------------------------------------------
-Candidate ranking uses the surrogate from `surrogate.py`, whose leave-one-
-complex-out performance is a within-complex Spearman of about 0.36 -- roughly
-equal to simply counting interface contacts, and with high variance between
-targets. So this ranking is a *prioritisation*, worth maybe a two-fold
-enrichment of hits over random picking. It is not a prediction of affinity,
-and the module reports predicted ddG with that caveat attached rather than as
-a number to be believed.
-
-That is also exactly why the output of this stage is a plate to be measured
-and not a molecule to be developed. The ranking earns its keep by making the
-first experimental round more informative, and the data from that round is
-what makes the next ranking better.
+Ranking uses the surrogate from surrogate.py, whose leave-one-complex-out
+within-complex Spearman is ~0.36, roughly a tie with counting interface
+contacts, with high between-target variance. So treat this as prioritisation
+worth a ~2x enrichment of hits, not as a prediction of affinity. Predicted
+ddG is reported with that caveat attached. docs/VALIDATION.md has the numbers.
 """
 
 from __future__ import annotations

@@ -1,38 +1,26 @@
 """Developability liabilities: the reasons a tight binder still fails.
 
-Why a separate module from affinity
------------------------------------
-A campaign that optimises only for binding produces molecules that bind
-beautifully and cannot be made into a drug. The failures arrive late and are
-expensive: the molecule aggregates at the 150 mg/mL needed for a subcutaneous
-injection, or it loses 20% of its potency over two years on a shelf, or it
-picks up a sugar chain in CHO cells that blocks its own binding site, or it
-comes back from a clinical batch as a heterogeneous mixture that regulators
-will not accept.
+Optimise for binding alone and you get molecules that bind beautifully and
+cannot be made into a drug. The failures are late and expensive: aggregation
+at the 150 mg/mL a subcutaneous injection needs, 20% potency lost over two
+years on the shelf, an N-glycan picked up in CHO that blocks the binding site,
+a clinical batch that comes back heterogeneous.
 
-All of these are predictable from sequence, cheaply, before anything is made.
-The checks below are mostly motif searches -- they cost microseconds and they
-catch problems that otherwise surface in month fourteen. This is the highest
-return-on-effort computation in the entire pipeline, and it is the part people
-most often skip because it is not glamorous.
+Most of these are predictable from sequence. The checks here are motif
+searches costing microseconds, and they catch problems that otherwise surface
+in month fourteen. Best return on effort in the pipeline, and the part most
+often skipped because it is unglamorous.
 
-Position matters as much as presence
-------------------------------------
-A methionine in the framework is unremarkable. The same methionine in CDR-H3
-is a potency-loss risk, because oxidising it changes the shape of the surface
-that touches the antigen. So every liability below is reported with the region
-it falls in, and the scoring weights CDR hits far more heavily than framework
-hits.
+Position matters as much as presence. A framework methionine is unremarkable;
+the same methionine in CDR-H3 is a potency risk, because oxidising it changes
+the shape of the surface touching the antigen. So every hit is reported with
+its region, and REGION_WEIGHT scores CDR hits far above framework.
 
-A deliberate limitation, stated here rather than buried
--------------------------------------------------------
-These are sequence motifs, not predictions of rate. `NG` is a *site* at which
-deamidation can occur; whether it actually does, and how fast, depends on
-local structure, solvent exposure, backbone flexibility and formulation pH.
-Structure-aware tools and accelerated stability studies are what settle it.
-Treating a motif count as a measured degradation rate would be overclaiming,
-and the campaign should carry these as flags that trigger an assay, not as
-verdicts.
+Limitation, stated here rather than buried: these are motifs, not rates. `NG`
+is a site where deamidation *can* occur. Whether it does, and how fast,
+depends on local structure, exposure, backbone flexibility and formulation pH
+-- structure-aware tools and accelerated stability studies settle it. A motif
+count is a flag that should trigger an assay, not a verdict on the molecule.
 """
 
 from __future__ import annotations

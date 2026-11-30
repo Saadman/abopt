@@ -1,31 +1,32 @@
-"""The end-to-end campaign: one function that runs every stage in order.
+"""The end-to-end campaign: every stage in order, in one readable function.
 
-This module exists so that the whole pipeline has a single, readable entry
-point. Each stage is a few lines that call into the module responsible for it,
-which means this file doubles as the architecture diagram -- if you want to
-know what the system does, you read this top to bottom and then follow
-whichever call interests you.
+Single entry point for the whole pipeline, which also makes this file the
+architecture diagram. Read it top to bottom, then follow whichever call
+interests you.
 
-Stage map
----------
-S0  load the scaffold, annotate its loops                 antibody / anatomy
-S1  score every substitution with a language model        plm
-S2  compute interface geometry from the complex           structure
-S3  train the affinity surrogate on public data           dataset / surrogate
-S4  propose a candidate library and score it              design
-S5  filter through explicit stage gates                   gates
-S6  select a diverse shortlist from the Pareto front      pareto
-S7  emit the plate to be made and measured                report
+    S0  load the scaffold, annotate its loops          antibody / anatomy
+    S1  score every substitution with a language model plm
+    S2  interface geometry from the complex            structure
+    S3  train the affinity surrogate on public data    dataset / surrogate
+    S4  propose a candidate library and score it       design
+    S5  filter through explicit stage gates            gates
+    S6  select a diverse shortlist from the front      pareto
+    S7  emit the plate to be made and measured         (cli writes it out)
 
-Stage S7 is the point of all of it. The pipeline's output is not a molecule,
-it is an experiment: a ranked, diverse, gate-passing set of designs small
-enough to express and assay. The measurements that come back are what make
-the next round's surrogate better, which is the design-build-test-learn loop
-the brief asks about.
+S7 is the point. The output is not a molecule, it is an experiment: a ranked,
+diverse, gate-passing set small enough to express and assay. Measurements come
+back, the surrogate retrains with the new complex as its own CV group, and the
+next round is better. That loop -- design, build, test, learn -- is the
+product; a single pass through it is just a shortlist.
+
+Note S3 and S4 are fused in the timing log: the surrogate has to exist before
+the library can be scored, and in a second round you re-enter here, not at S0,
+because the scaffold scan and geometry have not changed.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import pathlib
 import platform
@@ -79,11 +80,19 @@ class RunManifest:
     platform: str = ""
     packages: Dict[str, str] = field(default_factory=dict)
     config: Dict = field(default_factory=dict)
+    config_file: Dict[str, str] = field(default_factory=dict)
+    cli_overrides: Dict = field(default_factory=dict)
+    inputs: Dict[str, Dict[str, object]] = field(default_factory=dict)
     stages: Dict[str, float] = field(default_factory=dict)
     counts: Dict[str, int] = field(default_factory=dict)
 
     @staticmethod
-    def begin(config: Dict) -> "RunManifest":
+    def begin(
+        config: Dict,
+        config_path: Optional[str | pathlib.Path] = None,
+        cli_overrides: Optional[Dict] = None,
+        input_paths: Sequence[str | pathlib.Path] = (),
+    ) -> "RunManifest":
         manifest = RunManifest(
             started=time.strftime("%Y-%m-%dT%H:%M:%S"),
             python=sys.version.split()[0],
@@ -92,6 +101,12 @@ class RunManifest:
         )
         manifest.git_commit, manifest.git_dirty = _git_state()
         manifest.packages = _package_versions()
+        manifest.cli_overrides = dict(cli_overrides or {})
+        if config_path:
+            manifest.config_file = _file_fingerprint(config_path)
+        manifest.inputs = {
+            str(path): _file_fingerprint(path) for path in input_paths if path
+        }
         return manifest
 
     def end(self) -> "RunManifest":
@@ -102,6 +117,28 @@ class RunManifest:
         path = pathlib.Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(self.__dict__, indent=2, default=str))
+
+
+def _file_fingerprint(path: str | pathlib.Path) -> Dict[str, object]:
+    """SHA-256, size and mtime of an input file.
+
+    The commit pins the code, this pins the data. Needed because
+    abbind_features.csv is derived: rebuild it with a different PLM or a
+    different structure set and you get the same filename, different numbers.
+    """
+    p = pathlib.Path(path)
+    if not p.exists():
+        return {"present": False}
+    digest = hashlib.sha256()
+    with p.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return {
+        "present": True,
+        "sha256": digest.hexdigest(),
+        "bytes": p.stat().st_size,
+        "modified": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(p.stat().st_mtime)),
+    }
 
 
 def _git_state() -> Tuple[str, bool]:
@@ -176,6 +213,9 @@ def run(
     plm_mode: str = "masked",
     cache_dir: str = ".cache",
     verbose: bool = True,
+    config_path: Optional[str | pathlib.Path] = None,
+    cli_overrides: Optional[Dict] = None,
+    features_path: Optional[str | pathlib.Path] = None,
 ) -> CampaignResult:
     """Run the full campaign on one scaffold."""
     config = {
@@ -189,7 +229,12 @@ def run(
         "plm_mode": plm_mode,
         "criteria": (criteria or GateCriteria()).as_dict(),
     }
-    manifest = RunManifest.begin(config)
+    manifest = RunManifest.begin(
+        config,
+        config_path=config_path,
+        cli_overrides=cli_overrides,
+        input_paths=[antibody_path, structure_path, features_path],
+    )
 
     def stage(name: str, t0: float) -> None:
         manifest.stages[name] = round(time.time() - t0, 2)
@@ -244,7 +289,7 @@ def run(
     if include_doubles and surrogate is not None:
         doubles = score_variants(ctx, double_mutants(ctx, singles))
         variants += doubles
-    stage("S4 propose and score library", t0)
+    stage("S3+S4 propose and score library", t0)
     manifest.counts["positions"] = len(positions)
     manifest.counts["singles"] = len(singles)
     manifest.counts["variants"] = len(variants)

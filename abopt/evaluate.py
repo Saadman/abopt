@@ -1,19 +1,19 @@
-"""The validation report. Run this before believing anything the pipeline says.
+"""The validation report. Run it before believing anything the pipeline says.
 
-This module answers four questions, in order of how uncomfortable the answers
-are. It exists as a single reproducible script because the findings below are
-the ones that determine how the pipeline should be used, and they should be
-regenerable by anyone who doubts them.
+Four questions, in roughly the order of how uncomfortable the answers are:
 
-Q1. Does a protein language model predict antibody binding affinity?
-Q2. How much does a careless train/test split inflate our numbers?
-Q3. Does the trained model beat the simplest possible baseline?
-Q4. Does performance transfer to a target the model has never seen?
+    Q1  Does a protein language model predict antibody binding affinity?
+    Q2  How much does a careless train/test split inflate the numbers?
+    Q3  Does the trained model beat the simplest possible baseline?
+    Q4  Does it transfer to a target the model has never seen?
 
-The short answers, measured on AB-Bind and on 38 SPR measurements of
-trastuzumab: no; by about 30% relative; no, not yet; and only sometimes, with
-alarming variance. Each is reported with the number attached, because a
-limitation without a magnitude is not actionable.
+Measured on AB-Bind and on 34 SPR measurements of trastuzumab: no; by about
+30% relative; no, not yet; and only sometimes, with alarming variance.
+
+One reproducible script, because these findings decide how the pipeline may
+be used, and anyone who doubts them should be able to regenerate them. Each
+answer carries its number -- a limitation without a magnitude is not
+actionable. Output: docs/VALIDATION.txt and .json.
 """
 
 from __future__ import annotations
@@ -278,12 +278,53 @@ def run(
         topk[str(k)] = {"precision": p, "enrichment": e}
         report.say(f"    top {k:3d} picks: {p:.0%} are improvers ({e:.2f}x base rate)")
     report.record("top_k", topk)
+
+    # Q3 said the model ties a contact count on rank correlation. That is the
+    # obvious objection to the whole thing, so put the same baselines through
+    # the metric that actually matches the decision -- pick k, measure the hit
+    # rate -- rather than leaving the comparison on rank alone.
+    report.say()
+    report.say("    Same k=30 selection, zero-parameter baselines:")
+    k = 30
+    col = {name: i for i, name in enumerate(FEATURE_NAMES)}
+
+    def feature(name: str) -> np.ndarray:
+        return np.asarray(X[:, col[name]], dtype=float)
+
+    # Each baseline is oriented so that LOW score means "predicted improver",
+    # matching predicted ddG, using the sign of its own correlation with ddG
+    # from Q1. Getting an orientation backwards here would invent a baseline
+    # that looks good by being wrong twice, so the signs are spelled out.
+    baselines = {
+        "model (random forest)": oof,                 # predicts ddG directly
+        "interface contact count": +feature("contacts_partner"),   # rho +0.50
+        "min distance to antigen": -feature("min_dist_partner"),   # rho -0.45
+        "BLOSUM62": -feature("blosum62"),                          # rho -0.16
+        "ESM-2 LLR": -feature("plm_llr"),                          # rho -0.05
+    }
+    rng = np.random.default_rng(seed)
+    baselines["random pick"] = rng.random(len(y))
+
+    baseline_enrichment: Dict[str, Dict[str, float]] = {}
+    for name, score in baselines.items():
+        p = precision_at_k(y, np.asarray(score, dtype=float), k=k)
+        e = enrichment_at_k(y, np.asarray(score, dtype=float), k=k)
+        baseline_enrichment[name] = {"precision": p, "enrichment": e}
+        report.say(f"      {name:<26s} {p:5.0%} improvers   {e:5.2f}x")
+    report.record("enrichment_baselines_at_30", baseline_enrichment)
     report.say()
     report.say(
-        "    Reading: roughly a two-fold enrichment over picking at random.\n"
-        "    That is a real and useful saving on a plate, and it is a very\n"
-        "    long way from a prediction of affinity. The pipeline earns its\n"
-        "    keep by making the first experimental round more informative."
+        "    Reading: a real and useful saving on a plate, and a very long\n"
+        "    way from a prediction of affinity.\n"
+        "\n"
+        "    This is also the one metric where the trained model clearly\n"
+        "    beats the geometric baseline it ties on rank correlation in Q3.\n"
+        "    Ranking a whole list and choosing a good subset of it are\n"
+        "    different problems: a contact count orders mutations by how\n"
+        "    disruptive they are, which is genuinely informative, but the\n"
+        "    least disruptive mutations are mostly inert rather than\n"
+        "    improving, so selecting on it does not find improvers. The\n"
+        "    campaign only ever needs the subset."
     )
 
     report.say()

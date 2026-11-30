@@ -1,43 +1,31 @@
-"""Geometric features from a complex structure.
+"""Geometric features from the complex structure.
 
-Why we need coordinates at all
-------------------------------
-The language model in `plm.py` reads one chain of sequence. It cannot know
-which residues actually touch the antigen, because it never sees the antigen.
-But "does this residue touch the target" is the single most important thing to
-know about a mutation in a binding campaign: changing a residue buried in the
-interface is a different act from changing one pointing out into solvent four
-loops away.
+plm.py reads one chain of sequence and cannot know which residues touch the
+antigen, because it never sees the antigen. But that is the single most
+important fact about a mutation in a binding campaign: changing a residue
+buried in the interface is a different act from changing one pointing into
+solvent four loops away. It is geometric, so it needs coordinates.
 
-That information is geometric, so it has to come from a structure. Here we
-take it from the crystal structure of the complex. In a live campaign you
-would usually not have one, and would substitute a predicted model -- which
-is the point at which the quality of the prediction becomes a dominant risk,
-and why `docs/` treats model confidence as a stage gate rather than a detail.
+Here they come from the crystal structure of the complex. In a live campaign
+you usually would not have one and would substitute a predicted model, at
+which point prediction confidence becomes a dominant risk rather than a
+footnote -- which is why it is a stage gate in config.yaml, not a detail.
 
-What we compute, per residue
-----------------------------
-- `min_dist_partner`: closest heavy-atom approach to the partner side of the
-  complex. The direct measure of interface involvement.
-- `contacts_partner`: partner heavy atoms within 5 A. Distinguishes a residue
-  brushing the interface from one buried in its core.
-- `neighbour_count`: own-side heavy atoms within 10 A of the side-chain
-  centroid. A burial proxy: a residue with many neighbours is packed into the
-  protein's interior, where mutations destabilise folding rather than alter
-  binding.
-- `sidechain_centroid_depth`: distance from the residue centroid to the
-  centroid of its own chain. Crude, but it separates surface from core without
-  needing a solvent-accessibility implementation.
+Per residue:
 
-Deliberately not implemented here
----------------------------------
-Proper relative solvent accessibility (Shrake-Rupley or DSSP) and real
-interface energetics (FoldX, Rosetta ddG, free-energy perturbation). Those are
-the right tools and they are what you would use in a funded campaign. The
-proxies above are chosen so that this pipeline has no compiled or licensed
-dependencies and therefore actually runs anywhere -- a tradeoff recorded
-rather than hidden, and the first thing to replace if these features turn out
-to carry weight in the model.
+- min_dist_partner        closest heavy-atom approach to the partner side
+- contacts_partner        partner heavy atoms within 5 A
+- neighbour_count         own-side heavy atoms within 10 A of side-chain
+                          centroid; a burial proxy
+- sidechain_centroid_depth   distance from residue centroid to own-chain
+                          centroid; crude, but separates surface from core
+
+Not implemented, deliberately: real relative solvent accessibility
+(Shrake-Rupley, DSSP) and real interface energetics (FoldX, Rosetta,
+FEP). Those are the right tools and what a funded campaign uses. The proxies
+above keep this dependency-free so it runs anywhere. Recorded as a tradeoff
+rather than hidden, and first thing to replace if these features turn out to
+carry weight.
 """
 
 from __future__ import annotations

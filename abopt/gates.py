@@ -1,43 +1,28 @@
 """Stage gates: the explicit criteria for advancing a candidate.
 
-Why gates are written in code
------------------------------
-Every campaign has stage gates. The question is whether they are written down
-or improvised in a meeting. Improvised gates have three failure modes that
-are well worth avoiding:
+Every campaign has gates. The only question is whether they are written down
+or improvised in a meeting. Improvised ones drift (March's blocker becomes
+September's acceptable threshold, because the programme needs a lead), get
+applied inconsistently between candidates, and cannot be audited afterwards.
+In config.yaml under version control, all three go away, and the threshold
+becomes something a colleague can argue with.
 
-- They drift. The threshold that stopped a molecule in March quietly becomes
-  acceptable in September, because the programme needs a lead.
-- They are applied inconsistently between candidates, which destroys any
-  ability to compare rounds.
-- They cannot be audited. When a lead fails in development, nobody can
-  reconstruct what was known at the point it was advanced.
+Gates are filters, applied before any ranking. A candidate that fails a hard
+gate is not a low-ranked candidate; it is not a candidate. The alternative --
+a penalty term added to the score -- lets a molecule with a disqualifying
+liability outrank a clean one on predicted affinity, which is a trade nobody
+would sign off on if it were stated out loud.
 
-Putting them in a config file with a version number fixes all three. It also
-makes the gate a reviewable scientific object: a colleague can disagree with
-`max_liability_burden = 8.0` and argue for 6.0, which is a much better
-conversation than discovering the number never existed.
-
-Thresholds, and their justification
------------------------------------
-The defaults below are defensible starting points, not universal truths, and
-the right values depend on the programme's modality, route of administration
-and risk tolerance. Each carries its reasoning so that changing it is an
-informed act. In a real campaign these are calibrated against the historical
-internal dataset -- "what did molecules that survived development look like at
-this stage" -- which is a far better basis than anyone's intuition.
-
-The important structural point: gates are *filters*, applied before ranking.
-A candidate that fails a hard gate is not a low-ranked candidate, it is not a
-candidate. Mixing the two -- by adding a penalty to a score instead of
-filtering -- lets a molecule with a disqualifying liability outrank a clean one
-on the strength of a predicted affinity gain, which is precisely the trade
-nobody would make if it were stated out loud.
+The defaults below are defensible starting points, not universal truths; the
+right values depend on modality, route of administration and risk tolerance.
+Each one carries its reasoning inline. In a real campaign you calibrate them
+against the internal historical set -- what did molecules that survived
+development look like at this stage -- which beats anyone's intuition.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .antibody import Variant
@@ -81,6 +66,29 @@ class GateCriteria:
     # and more off-target tissue binding; below ~6.0 risks low net charge at
     # formulation pH and therefore aggregation.
     pi_range: Tuple[float, float] = (6.0, 9.0)
+
+    @classmethod
+    def from_config(cls, config: Optional[Dict]) -> "GateCriteria":
+        """Build from a parsed config.yaml `gates:` block.
+
+        Unknown keys raise. A misspelled threshold that silently falls back
+        to the default is the bad case: the run looks fine and the manifest
+        records a gate nobody chose.
+        """
+        block = ((config or {}).get("gates") or {}) if isinstance(config, dict) else {}
+        if not block:
+            return cls()
+        known = {f.name for f in fields(cls)}
+        unknown = set(block) - known
+        if unknown:
+            raise ValueError(
+                f"unknown key(s) in config gates: {sorted(unknown)}; "
+                f"valid keys are {sorted(known)}"
+            )
+        values = dict(block)
+        if "pi_range" in values:
+            values["pi_range"] = tuple(values["pi_range"])
+        return cls(**values)
 
     def as_dict(self) -> Dict:
         return {

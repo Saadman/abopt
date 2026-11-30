@@ -7,30 +7,46 @@ Four subcommands, matching the four things you actually do:
     abopt validate   run the validation report
     abopt design     run the campaign and emit a shortlist
 
-Everything that changes a result is a flag with a recorded default, and every
-run writes a manifest. The intent is that `runs/<name>/` is a complete,
-self-describing record: what was run, on what commit, with what config, and
-what came out.
+Every value that changes a result comes from `config.yaml`, which supplies the
+default for the corresponding flag; passing the flag on the command line
+overrides it for that run only. So `--help` always shows the value that is
+actually in force, and a run is described by (commit, config, overrides) and
+nothing else. Every run writes a manifest recording all three.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import pathlib
 import sys
-from typing import List, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 DEFAULT_CONFIG = "config.yaml"
 
 
 def _load_config(path: str | pathlib.Path) -> dict:
+    """Read config.yaml if present, else {}.
+
+    Missing config is not an error -- every flag below also carries a literal
+    fallback, so a pip-installed abopt runs from any directory. You lose the
+    audit trail, not the run.
+    """
     path = pathlib.Path(path)
     if not path.exists():
         return {}
     import yaml
 
     return yaml.safe_load(path.read_text()) or {}
+
+
+def _get(config: dict, dotted: str, fallback: Any) -> Any:
+    """Look up `a.b.c`, else the fallback."""
+    node: Any = config
+    for key in dotted.split("."):
+        if not isinstance(node, dict) or key not in node:
+            return fallback
+        node = node[key]
+    return fallback if node is None else node
 
 
 # --------------------------------------------------------------------------
@@ -139,11 +155,15 @@ def cmd_design(args: argparse.Namespace) -> int:
     )
     print()
 
-    criteria = GateCriteria()
+    # Gates from config; flags override for this run only, and get recorded.
+    criteria = GateCriteria.from_config(getattr(args, "resolved_config", None))
+    overrides = {}
     if args.max_pred_ddg is not None:
         criteria.max_pred_ddg = args.max_pred_ddg
+        overrides["gates.max_pred_ddg"] = args.max_pred_ddg
     if args.max_mutations is not None:
         criteria.max_mutations = args.max_mutations
+        overrides["gates.max_mutations"] = args.max_mutations
 
     result = campaign.run(
         args.antibody,
@@ -156,6 +176,9 @@ def cmd_design(args: argparse.Namespace) -> int:
         plm_model=args.model,
         plm_mode=args.mode,
         cache_dir=args.cache,
+        config_path=getattr(args, "config_path", None),
+        cli_overrides=overrides,
+        features_path=args.features,
     )
 
     rows = result.shortlist_table()
@@ -183,65 +206,127 @@ def cmd_design(args: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------------
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(config: Optional[dict] = None) -> argparse.ArgumentParser:
+    """Build the CLI with defaults resolved from `config`.
+
+    config.yaml holds the scientific decisions and is version-controlled; a
+    flag is a one-off override, recorded in the manifest. Fallbacks are
+    spelled out here too, so this function tells you what the pipeline does
+    without config.yaml open beside it.
+    """
+    config = config or {}
+    cfg = lambda dotted, fallback: _get(config, dotted, fallback)  # noqa: E731
+
     parser = argparse.ArgumentParser(
         prog="abopt",
         description="Antibody lead-optimisation pipeline: scan, build, validate, design.",
     )
-    parser.add_argument("--config", default=DEFAULT_CONFIG)
+    parser.add_argument(
+        "--config",
+        default=DEFAULT_CONFIG,
+        help="YAML file supplying the defaults below (default: %(default)s)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    common_plm = dict(model="650M", mode="masked", cache=".cache")
+    model_choices = ["35M", "150M", "650M"]
+    mode_choices = ["masked", "wildtype"]
+    plm_model = cfg("language_model.model", "650M")
+    cache_dir = cfg("language_model.cache_dir", ".cache")
+    scaffold_mode = cfg("language_model.scaffold_mode", "masked")
+    dataset_mode = cfg("language_model.dataset_mode", "wildtype")
+    antibody = cfg("scaffold.antibody", "data/antibodies/trastuzumab.json")
+    features = cfg("training_data.features_out", "data/abbind_features.csv")
 
-    p = sub.add_parser("scan", help="annotate a scaffold and score its positions")
-    p.add_argument("--antibody", default="data/antibodies/trastuzumab.json")
-    p.add_argument("--plm", action="store_true", help="run the language model")
-    p.add_argument("--model", default=common_plm["model"], choices=["35M", "150M", "650M"])
-    p.add_argument("--mode", default=common_plm["mode"], choices=["masked", "wildtype"])
-    p.add_argument("--cache", default=common_plm["cache"])
+    # -- scan ------------------------------------------------------------
+    p = sub.add_parser(
+        "scan",
+        help="annotate a scaffold and score its positions  [DBTL: Design, stage S0-S2]",
+    )
+    p.add_argument("--antibody", default=antibody)
+    p.add_argument("--plm", action="store_true", help="run the language model (S1)")
+    p.add_argument("--model", default=plm_model, choices=model_choices)
+    p.add_argument("--mode", default=scaffold_mode, choices=mode_choices)
+    p.add_argument("--cache", default=cache_dir)
     p.add_argument("--top", type=int, default=12)
     p.set_defaults(func=cmd_scan)
 
-    p = sub.add_parser("build", help="assemble the training table from AB-Bind")
-    p.add_argument("--csv", default="data/abbind/AB-Bind_experimental_data.csv")
-    p.add_argument("--structures", default="data/abbind")
-    p.add_argument("--out", default="data/abbind_features.csv")
-    p.add_argument("--model", default="650M", choices=["35M", "150M", "650M"])
-    p.add_argument("--mode", default="wildtype", choices=["masked", "wildtype"])
-    p.add_argument("--cache", default=".cache")
+    # -- build -----------------------------------------------------------
+    p = sub.add_parser(
+        "build",
+        help="assemble the training table from AB-Bind  [DBTL: Learn, stage S3 inputs]",
+    )
+    p.add_argument(
+        "--csv", default=cfg("training_data.csv", "data/abbind/AB-Bind_experimental_data.csv")
+    )
+    p.add_argument("--structures", default=cfg("training_data.structures", "data/abbind"))
+    p.add_argument("--out", default=features)
+    p.add_argument("--model", default=plm_model, choices=model_choices)
+    p.add_argument("--mode", default=dataset_mode, choices=mode_choices)
+    p.add_argument("--cache", default=cache_dir)
     p.set_defaults(func=cmd_build)
 
-    p = sub.add_parser("validate", help="run the validation report")
-    p.add_argument("--features", default="data/abbind_features.csv")
+    # -- validate --------------------------------------------------------
+    p = sub.add_parser(
+        "validate",
+        help="measure what the model is worth  [DBTL: Learn, honest evaluation]",
+    )
+    p.add_argument("--features", default=features)
     p.add_argument("--case-study", default="data/trastuzumab_spr.csv")
     p.add_argument("--out", default="docs/VALIDATION.txt")
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--seed", type=int, default=cfg("surrogate.seed", 0))
     p.add_argument("--repeats", type=int, default=3)
     p.set_defaults(func=cmd_validate)
 
-    p = sub.add_parser("design", help="run the campaign and emit a shortlist")
-    p.add_argument("--antibody", default="data/antibodies/trastuzumab.json")
-    p.add_argument("--structure", default="data/abbind/1N8Z.pdb")
-    p.add_argument("--antigen-chains", nargs="+", default=["C"])
-    p.add_argument("--features", default="data/abbind_features.csv")
-    p.add_argument("--holdout", default="1N8Z")
-    p.add_argument("--model-kind", default="rf", choices=["rf", "gbr", "ridge"])
-    p.add_argument("--shortlist", type=int, default=24)
-    p.add_argument("--max-dist", type=float, default=8.0)
-    p.add_argument("--max-pred-ddg", type=float, default=None)
-    p.add_argument("--max-mutations", type=int, default=None)
-    p.add_argument("--model", default="650M", choices=["35M", "150M", "650M"])
-    p.add_argument("--mode", default="masked", choices=["masked", "wildtype"])
-    p.add_argument("--cache", default=".cache")
-    p.add_argument("--run-dir", default="runs/latest")
+    # -- design ----------------------------------------------------------
+    p = sub.add_parser(
+        "design",
+        help="propose the plate to make  [DBTL: Design -> Build, stages S3-S7]",
+    )
+    p.add_argument("--antibody", default=antibody)
+    p.add_argument("--structure", default=cfg("scaffold.structure", "data/abbind/1N8Z.pdb"))
+    p.add_argument("--antigen-chains", nargs="+", default=cfg("scaffold.antigen_chains", ["C"]))
+    p.add_argument("--features", default=features)
+    p.add_argument("--holdout", default=cfg("surrogate.holdout_group", "1N8Z"))
+    p.add_argument(
+        "--model-kind", default=cfg("surrogate.kind", "rf"), choices=["rf", "gbr", "ridge"]
+    )
+    p.add_argument("--shortlist", type=int, default=cfg("output.shortlist_size", 24))
+    p.add_argument(
+        "--max-dist", type=float, default=cfg("library.max_dist_to_antigen", 8.0)
+    )
+    p.add_argument(
+        "--max-pred-ddg",
+        type=float,
+        default=None,
+        help="override gates.max_pred_ddg from config.yaml for this run",
+    )
+    p.add_argument(
+        "--max-mutations",
+        type=int,
+        default=None,
+        help="override gates.max_mutations from config.yaml for this run",
+    )
+    p.add_argument("--model", default=plm_model, choices=model_choices)
+    p.add_argument("--mode", default=scaffold_mode, choices=mode_choices)
+    p.add_argument("--cache", default=cache_dir)
+    p.add_argument("--run-dir", default=cfg("output.run_dir", "runs/latest"))
     p.set_defaults(func=cmd_design)
 
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = build_parser()
+    # Two passes: we need --config before we can build the parser it
+    # configures. parse_known_args ignores the subcommand it hasn't seen yet.
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", default=DEFAULT_CONFIG)
+    known, _ = pre.parse_known_args(argv)
+
+    config = _load_config(known.config)
+    parser = build_parser(config)
     args = parser.parse_args(argv)
+    args.resolved_config = config
+    args.config_path = known.config
     return args.func(args)
 
 

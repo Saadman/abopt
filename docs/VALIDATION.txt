@@ -1,0 +1,163 @@
+==============================================================================
+abopt validation report
+==============================================================================
+595 single mutations, 28 complexes, 107 improvers (18.0% base rate), 27 censored at 8.0 kcal/mol
+
+------------------------------------------------------------------------------
+Q1  Does the language model predict binding affinity?
+------------------------------------------------------------------------------
+Zero-parameter baselines: correlation of a single raw feature with
+measured ddG. No training, so nothing can be overfitted.
+
+    rho(ddG, plm_llr             ) = -0.053  <-- language model
+    rho(ddG, plm_sensitivity     ) = +0.010  <-- language model
+    rho(ddG, contacts_partner    ) = +0.499
+    rho(ddG, min_dist_partner    ) = -0.452
+    rho(ddG, blosum62            ) = -0.159
+    rho(ddG, d_volume            ) = -0.094
+
+    Reading: the language model carries essentially no affinity
+    signal, while a count of interface atomic contacts carries a
+    great deal. This is expected and not a defect. ESM-2 learned
+    evolutionary constraint; CDR loops are generated somatically by
+    V(D)J recombination, so there is no conserved family history in
+    them to read. The same computation scores a mean Spearman of
+    0.425 across 217 ProteinGym assays on conventionally evolved
+    proteins. The model did not get worse; the task changed.
+
+------------------------------------------------------------------------------
+Q2  How much does a careless split inflate the result?
+------------------------------------------------------------------------------
+    ridge  random=+0.501  grouped=+0.385  leave-one-complex-out=+0.390   inflation +30%
+    rf     random=+0.562  grouped=+0.436  leave-one-complex-out=+0.432   inflation +29%
+    gbr    random=+0.498  grouped=+0.384  leave-one-complex-out=+0.378   inflation +30%
+
+    Reading: mutations in one complex share an antigen, an
+    interface, an assay and usually a single publication. Splitting
+    them randomly puts near-duplicates on both sides, and the model
+    is rewarded for recognising the complex rather than for
+    understanding mutations. Only the grouped numbers are reportable.
+
+------------------------------------------------------------------------------
+Q3  Does the trained model beat the simplest baseline?
+------------------------------------------------------------------------------
+    Within-complex Spearman, the metric that matches the decision.
+
+    predictor                           mean rho      sd    n
+    baseline: contacts_partner            +0.364   0.220   23
+    model: rf (grouped CV)                +0.360   0.413   24
+    model: ridge (grouped CV)             +0.345   0.325   24
+    model: geometry only                  +0.301   0.271   24
+    model: gbr (grouped CV)               +0.286   0.383   24
+    model: PLM only                       +0.176   0.273   24
+    model: chemistry only                 +0.128   0.307   24
+    baseline: plm_sensitivity             +0.068   0.196   24
+    baseline: plm_llr                     -0.007   0.205   24
+    baseline: blosum62                    -0.095   0.313   24
+
+    Reading: the trained model does not beat counting interface
+    contacts, and it has roughly twice the variance. With 595
+    measurements across 28 complexes that is the honest outcome, and
+    it is the single most useful thing the validation tells us: the
+    bottleneck is data, not architecture. The right response is to
+    generate measurements at scale -- display selections and deep
+    mutational scanning on the actual programme target -- not to
+    reach for a bigger model.
+
+------------------------------------------------------------------------------
+Q4  Does it transfer to an unseen target?
+------------------------------------------------------------------------------
+    Leave-one-complex-out, within-complex rho: mean +0.356, sd 0.368, range -0.599 to +0.851
+
+      1KTZ       n= 22  +0.851  #################
+      HM_1KTZ    n= 22  +0.813  ################
+      1BJ1       n= 19  +0.703  ##############
+      3NPS       n= 27  +0.688  ##############
+      HM_2NZ9    n= 16  +0.635  #############
+      3BDY       n= 34  +0.577  ############
+      HM_2NYY    n= 25  +0.565  ###########
+      2JEL       n= 43  +0.552  ###########
+      3BN9       n= 26  +0.550  ###########
+      1DQJ       n= 21  +0.519  ##########
+      1AK4       n= 16  +0.514  ##########
+      3BE1       n= 34  +0.508  ##########
+      1CZ8       n= 19  +0.488  ##########
+      1DVF       n= 26  +0.461  #########
+      3HFM       n= 22  +0.376  ########
+      3NGB       n= 11  +0.305  ######
+      1MHP       n= 68  +0.281  ######
+      1FFW       n=  9  +0.201  ####
+      1VFB       n= 41  +0.184  ####
+      1N8Z       n= 34  +0.163  ###
+      HM_1YY9    n= 16  -0.075  
+      2NYY       n=  9  -0.293  
+      1MLC       n= 11  -0.418  
+      HM_3BN9    n=  8  -0.599  
+
+    Reading: this is the number that matters for a new programme,
+    and the variance is the headline, not the mean. On some targets
+    the model ranks mutations well; on others it is anti-correlated,
+    which is worse than having no model. A single average would hide
+    that completely. Operationally this is why predictions gate an
+    assay rather than a decision, and why the first round on a new
+    target has to include enough measured diversity to recalibrate.
+
+------------------------------------------------------------------------------
+Prioritisation value, and which features carry it
+------------------------------------------------------------------------------
+    top  10 picks: 40% are improvers (2.22x base rate)
+    top  20 picks: 40% are improvers (2.22x base rate)
+    top  30 picks: 50% are improvers (2.78x base rate)
+    top  50 picks: 46% are improvers (2.56x base rate)
+
+    Same k=30 selection, zero-parameter baselines:
+      model (random forest)        50% improvers    2.78x
+      interface contact count      10% improvers    0.56x
+      min distance to antigen      17% improvers    0.93x
+      BLOSUM62                     13% improvers    0.74x
+      ESM-2 LLR                     7% improvers    0.37x
+      random pick                  17% improvers    0.93x
+
+    Reading: a real and useful saving on a plate, and a very long
+    way from a prediction of affinity.
+
+    This is also the one metric where the trained model clearly
+    beats the geometric baseline it ties on rank correlation in Q3.
+    Ranking a whole list and choosing a good subset of it are
+    different problems: a contact count orders mutations by how
+    disruptive they are, which is genuinely informative, but the
+    least disruptive mutations are mostly inert rather than
+    improving, so selecting on it does not find improvers. The
+    campaign only ever needs the subset.
+
+    Permutation importance (drop in grouped-CV rho when shuffled):
+      neighbour_count              +0.0487 (sd 0.0057)
+      plm_llr                      +0.0247 (sd 0.0046)
+      wt_hydropathy                +0.0192 (sd 0.0029)
+      centroid_depth               +0.0174 (sd 0.0037)
+      plm_sensitivity              +0.0157 (sd 0.0062)
+      contacts_partner             +0.0147 (sd 0.0034)
+      log_contacts_partner         +0.0133 (sd 0.0004)
+      d_volume                     +0.0118 (sd 0.0017)
+      wt_volume                    +0.0111 (sd 0.0027)
+      blosum62                     +0.0091 (sd 0.0022)
+
+------------------------------------------------------------------------------
+Case study: 38 SPR measurements on the scaffold itself
+------------------------------------------------------------------------------
+    rho(ESM-2 LLR,        measured ddG) = +0.030
+    rho(ESM-2 sensitivity, measured ddG) = +0.239
+
+    The four mutations that abolish binding entirely (ddG = 8.0 kcal/mol):
+      H:R50A     CDR-H2   ESM-2 LLR -1.60, sensitivity -1.55
+      H:W95A     CDR-H3   ESM-2 LLR +0.66, sensitivity +0.70
+      H:Y100aA   CDR-H3   ESM-2 LLR -0.91, sensitivity -0.85
+      L:H91A     CDR-L3   ESM-2 LLR -1.31, sensitivity -0.65
+
+    Reading: one of these positions (W95) is scored by ESM-2 as
+    among the most *tolerant* in the molecule. Mutating it
+    destroys binding completely. If the language model were
+    driving candidate selection unsupervised, it would propose
+    exactly this mutation.
+
+==============================================================================

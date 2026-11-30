@@ -1,37 +1,28 @@
-"""Build a training table from AB-Bind.
+"""Build the training table from AB-Bind.
 
-The dataset
------------
-AB-Bind (Sirin et al., Protein Science 2016) collects 1,101 mutations in 32
-antibody-antigen and protein-protein complexes, each with an experimentally
-measured change in binding free energy and a corresponding crystal structure.
-It is small, it is real, and every row is traceable to a published assay.
+AB-Bind (Sirin et al., Protein Science 2016) is 1,101 mutations across 32
+complexes, each with a measured binding free energy change and a structure.
+Small, real, every row traceable to a published assay.
 
-Sign convention, stated explicitly because getting it backwards inverts every
-conclusion you draw: ddG = dG(mutant) - dG(wildtype), in kcal/mol, so
+Sign convention, spelled out because getting it backwards inverts every
+conclusion downstream. ddG = dG(mutant) - dG(wildtype), kcal/mol:
 
-    ddG > 0  ->  the mutation WEAKENED binding
-    ddG < 0  ->  the mutation IMPROVED binding
+    ddG > 0   mutation WEAKENED binding
+    ddG < 0   mutation IMPROVED binding
 
-Several entries are capped at 8.0 kcal/mol, meaning "binding was abolished and
-could not be quantified". Those are censored observations, not measurements of
-exactly 8.0. We keep them (they are real information: the mutation killed
-binding) but flag them, so that a reader of the metrics knows that squared
-error against a censored value is not meaningful and that rank-based metrics
-are the honest choice.
+Entries capped at 8.0 mean "binding abolished, could not be quantified".
+Those are censored, not measurements of exactly 8.0. We keep them (a dead
+mutation is real information) but flag them, so nobody computes squared error
+against a cap. Rank metrics throughout for the same reason.
 
-What this module does
----------------------
-For each row: parse the mutation label, resolve it onto the right chain of the
-right structure, pull the language-model score for that substitution, compute
-the interface geometry, and emit a feature vector with its label and its
-group.
+Per row: parse the label, resolve it onto the right chain of the right
+structure, pull the PLM score, compute interface geometry, emit features +
+label + group.
 
-The `group` column is the PDB id of the complex, and it is the most important
-column in the file. Two mutations in the same complex share an antigen, an
-interface, an assay and often a publication. Splitting them across train and
-test leaks, and the size of that leak is measured in `evaluate.py` rather
-than assumed.
+The `group` column is the PDB id and it is the most important column in the
+file. Two mutations in one complex share an antigen, an interface, an assay
+and usually a publication. Split them across train/test and you leak; the
+size of that leak is measured in evaluate.py, not assumed.
 """
 
 from __future__ import annotations

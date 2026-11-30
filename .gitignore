@@ -3,7 +3,24 @@
 __pycache__/
 *.pyc
 runs/
+# AB-Bind is redistributed by fetching it, not by vendoring it: the upstream
+# repository carries no explicit licence, so `make data` downloads it from
+# source instead. See docs/DATA.md.
 data/abbind/*.pdb
+data/abbind/AB-Bind_experimental_data.csv
 data/abbind_features.csv
-docs/VALIDATION.txt
+# docs/VALIDATION.txt is committed: it is this repo's own output, and it makes
+# the results readable without a 10-minute feature build first.
 docs/VALIDATION.json
+
+# Build artefacts and local scratch
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Interview-rehearsal notes and ad-hoc exploration scripts: local only.
+REHEARSE.md
+data/candidates.csv
+scripts/walkthrough.py
+scripts/trace_heldout.py

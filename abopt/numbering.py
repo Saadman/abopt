@@ -1,39 +1,30 @@
 """Resolve literature mutation labels onto sequence indices.
 
-The problem this solves
------------------------
-Public antibody mutation data is labelled in the numbering scheme of whatever
-structure the authors worked from. AB-Bind writes a mutation as `H:Y100aA`,
-meaning "on the heavy chain, the tyrosine at Kabat position 100a becomes
-alanine". Our pipeline works on plain sequence strings, where that residue is
-simply index 105.
+Public antibody data is labelled in whatever scheme the authors' structure
+used. AB-Bind writes `H:Y100aA` -- heavy chain, Kabat position 100a, Tyr to
+Ala. We work on plain sequence strings, where that residue is index 105.
 
-Those two coordinate systems are not related by any arithmetic. Kabat inserts
-extra positions into long loops with letter suffixes (100a, 100b, 100c) so
-that equivalent residues in different antibodies share a number. The whole
-point of the scheme is that it is *not* a linear index.
+No arithmetic relates the two. Kabat inserts positions into long loops with
+letter suffixes (100a, 100b, 100c) so equivalent residues across different
+antibodies share a number; being non-linear is the entire point of the scheme.
 
-So the mapping has to come from the structure file, which carries both: PDB
-records store the author's residue number and insertion code alongside the
-residue identity and in sequence order. We read the chain in order, build the
-label -> index map, then align that chain onto our own sequence.
+So the map comes from the structure file, which carries both: PDB records
+store the author numbering and insertion code alongside residue identity, in
+sequence order. Read the chain in order, build label -> index, align that
+chain onto our sequence.
 
-Two things bit us while writing this, both worth keeping in mind as general
-data-curation hazards rather than quirks of one dataset:
+Two bugs found here while writing it, both general data-curation hazards:
 
-1. PDB files write insertion codes in upper case (`100A`); AB-Bind writes them
-   in lower case (`Y100a`). A case-sensitive lookup silently drops every
-   inserted residue -- and inserted residues are concentrated in CDR-H3, which
-   is the most important loop. The rows you lose are the rows you least want
-   to lose.
-2. Crystal structures have unresolved residues. The observed sequence can have
-   gaps relative to the construct, so "index into the observed chain" is not
-   the same as "index into the reference sequence". We align rather than assume.
+1. PDB writes insertion codes upper case (`100A`), AB-Bind lower (`Y100a`).
+   A case-sensitive lookup drops every inserted residue -- and insertions
+   cluster in CDR-H3, the loop you least want to lose rows from.
+2. Crystal structures have unresolved residues, so the observed chain can be
+   gapped relative to the construct. Indexing into the observed chain is not
+   indexing into the reference sequence. Hence align, do not assume.
 
-Every resolution is checked against the wildtype residue named in the label.
-A mismatch raises instead of guessing: a mis-mapped label becomes a training
-example whose features describe one residue and whose target describes
-another, which is worse than having no example at all.
+Every resolution is checked against the wildtype residue in the label, and a
+mismatch raises. A mis-mapped label is a training row whose features describe
+one residue and whose target describes another, which is worse than no row.
 """
 
 from __future__ import annotations

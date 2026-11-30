@@ -1,47 +1,33 @@
-"""The supervised ddG model, and the validation protocol that keeps it honest.
+"""The supervised ddG model, and the protocol that keeps it honest.
 
-Why a supervised model at all
------------------------------
-`evaluate.py` measures what the language model alone can do on antibody
-binding data, and the answer is close to nothing: Spearman ~0.03 against real
-SPR measurements on trastuzumab. That is not a failure of the language model;
-it is a statement about what it was trained to know. Evolutionary likelihood
-is not binding affinity, and CDRs are not evolutionarily conserved.
+evaluate.py measures what the language model alone does on antibody binding
+data, and the answer is roughly nothing: Spearman ~0.03 against real SPR on
+trastuzumab. Not a failure of ESM-2, a statement about what it was trained to
+know. Evolutionary likelihood is not binding affinity, and CDRs are not
+evolutionarily conserved. So affinity gets learned from affinity measurements.
 
-Affinity has to be learned from affinity measurements. That is what this does.
+Random forest by default (`kind="rf"`), on ~600 rows and 26 interpretable
+features. Ridge and HistGradientBoosting are both implemented and both
+reported in docs/VALIDATION.md, because at this sample size a linear baseline
+is a fair fight and it is worth knowing when it ties. Measured: rf +0.360,
+ridge +0.345, gbr +0.286 within-complex. Trees also take the skewed, censored
+target without transformation and give importances a biologist can argue with.
 
-Model choice, and why not something larger
-------------------------------------------
-Gradient-boosted trees on ~600 rows with 26 interpretable features. The
-alternatives and why they lose here:
+What loses here and why: a deep net memorises 595 examples; a structure-aware
+GNN over the interface is the right answer at 50,000 measurements and the
+direction to go as internal data accumulates, but at this n its inductive bias
+is not worth its parameter count; fine-tuning a PLM has the same problem plus
+the negative result above.
 
-- A deep network: 595 examples cannot support it. It would memorise.
-- A structure-aware GNN over the interface: the right answer with 50,000
-  measurements, and the direction to go as internal data accumulates. With
-  this much data its inductive bias is not worth its parameter count.
-- Fine-tuning a protein language model: same problem, and the negative result
-  in `evaluate.py` suggests the representation is not aligned to the task to
-  begin with.
-- Linear regression: included as a baseline precisely because it is a fair
-  fight at this sample size, and if it ties the boosted model that is worth
-  knowing.
-
-Trees also handle the heavily skewed, censored target without transformation,
-and they give per-feature importances that a biologist can argue with.
-
-The validation protocol is the actual contribution
---------------------------------------------------
-Any of these models can be made to look good with a random train/test split.
-Mutations in the same complex share an antigen, an interface, an assay
-protocol and usually a single publication. A random split puts near-duplicate
-rows on both sides, and the model gets credit for recognising the complex
-rather than for understanding mutation effects.
-
-`GroupKFold` on the PDB id is therefore the only split reported as the
-headline number. The random-split number is computed too, and reported
-alongside, because the *gap between them* is the quantity that tells you how
-much of your apparent performance was leakage. Reporting one without the other
-is how pipelines end up deployed on an inflated estimate.
+The validation protocol is the actual contribution. Any of these models can be
+made to look good with a random split, because mutations in one complex share
+an antigen, an interface, an assay protocol and usually a publication -- a
+random split puts near-duplicates on both sides and rewards the model for
+recognising the complex. So GroupKFold on PDB id is the only headline number.
+The random-split number is computed too and reported next to it, because the
+gap between them is what tells you how much of your apparent performance was
+leakage. Reporting one without the other is how a pipeline gets deployed on an
+inflated estimate.
 """
 
 from __future__ import annotations

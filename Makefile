@@ -34,7 +34,8 @@ test:
 	$(VENV)/pytest
 
 clean:
-	rm -rf runs/latest docs/VALIDATION.txt data/abbind_features.csv
+	rm -rf runs/latest data/abbind_features.csv
+	# VALIDATION.txt is committed; regenerate it with `make validate`, don't delete it.
 
 clean-cache:
 	rm -rf $(CACHE)
