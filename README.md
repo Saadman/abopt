@@ -5,9 +5,6 @@ antibody and a target structure, propose a ranked and diverse set of designs
 that improve binding without creating developability problems, and emit a
 plate to measure.
 
-Everything uses public data. Nothing in this repository derives from
-proprietary or client work.
-
 **→ [docs/RUNNING.md](docs/RUNNING.md) is the practical guide: install, every
 command, what each one prints, and where it sits in the DBTL cycle.**
 
