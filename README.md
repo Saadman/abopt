@@ -171,7 +171,9 @@ trastuzumab's own developability liabilities from sequence alone:
 | `H:M107`  | CDR-H3 | Met oxidation |
 
 The stability literature independently identifies heavy-chain **Asp102** and
-light-chain **Asn30** as trastuzumab's most susceptible CDR sites. The scan
+light-chain **Asn30** as trastuzumab's most susceptible CDR sites
+([Harris et al. 2001](https://doi.org/10.1016/S0378-4347(00)00548-X),
+[Spanov et al. 2022](https://doi.org/10.3389/fchem.2021.794247)). The scan
 finds both, with no training and no structure — a motif search costing
 microseconds. This is the highest return-on-effort computation in the whole
 pipeline, and the part most often skipped because it is unglamorous.

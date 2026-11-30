@@ -97,6 +97,23 @@ them and why `liabilities.py` says so in as many words.
   Sciences 104(6):1885–1898, 2015.
   doi:[10.1002/jps.24430](https://doi.org/10.1002/jps.24430)
 
+The two papers the trastuzumab case study checks its flags against — both
+report modifications at the sites `abopt scan` finds from sequence alone:
+
+- Harris RJ, Kabakoff B, Macchi FD, et al. *Identification of multiple sources
+  of charge heterogeneity in a recombinant antibody.* Journal of
+  Chromatography B 752(2):233–245, 2001.
+  doi:[10.1016/S0378-4347(00)00548-X](https://doi.org/10.1016/S0378-4347(00)00548-X)
+- Spanov B, Aboagye V, Olaleye O, et al. *Effect of trastuzumab–HER2 complex
+  formation on stress-induced modifications in the CDRs of trastuzumab.*
+  Frontiers in Chemistry 9:794247, 2022.
+  doi:[10.3389/fchem.2021.794247](https://doi.org/10.3389/fchem.2021.794247)
+
+Spanov et al. is also the source of the point that antigen binding *protects*
+these sites: light-chain Asn30 deamidation dropped about tenfold in the
+HER2-bound complex, and heavy-chain Asp102 isomerisation was not detected at
+all. A motif flag is a site that warrants an assay, not a verdict.
+
 ### Numbering
 
 - Kabat EA, Wu TT, Perry HM, et al. *Sequences of Proteins of Immunological
